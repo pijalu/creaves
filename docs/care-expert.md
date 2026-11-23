@@ -50,7 +50,7 @@ startup (see §8, Migration).
 | **Feeding plan** | `actions/feeding.go` (`FeedingIndex`, `/feeding`) | per-animal columns `feeding`, `feeding_start`, `feeding_end`, `feeding_period` (minutes) | Single window per animal; period-only recurrence (no fixed times); set **manually per animal**; no rule reuse; no weight/parasite awareness. |
 | **Treatments** | `models/treatment.go`, `actions/treatments.go` | `treatments` table: one row **per day** × animal, `timebitmap` (morning=1/noon=2/evening=4), `timedonebitmap` completion | Only 3 fixed slots/day; one row per day (57k rows for 10k animals); created **manually** via `TreatmentTemplate` per animal; dosage free text. |
 | **Cares** | `models/care.go`, `actions/cares.go` | `cares`: event log (date, caretype, weight, clean, note, heat/oxygen) | Pure log — **no planning**. `caretypes` seeds: *Soin, Suivi, Alimentation, Alerte, Réponse alerte, Déplacement, Repas*. "Cleanup" = `clean=1` flag. |
-| **Landing "clean cage"** | `actions/landing.go` | `cares.clean=1 AND date >= CURDATE()+3h` heuristic | Implicit daily-cleanup expectation, invisible as a rule. |
+| **Landing "clean cage"** | `actions/landing.go` | `cares.clean=1` from local midnight through the current time | Implicit daily-cleanup expectation; resets at midnight and retains valid night-shift actions. |
 
 Adjacent, **not** scheduling: `feeding_guides` (static diet text per species ×
 4 hardcoded stages — **0 rows in prod**, failed feature), `care_templates`
