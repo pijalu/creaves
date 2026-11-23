@@ -86,7 +86,7 @@ Do not duplicate the payload schema here; use the canonical specification linked
 
 - Treat every existing database as potentially containing real animal and personal data.
 - No destructive query, reset, cleanup, rollback, fixture restore, or production repair without explicit scope, a current backup, and a rehearsed rollback path.
-- Validate migration down/up on a disposable clone, then replay forward. Keep migration filenames unique and update `migrations/schema.sql` when required.
+- Validate migration down/up on a disposable clone, then replay forward. Keep migration filenames unique and update `migrations/schema.sql` when required. Incidental generated `migrations/schema.sql` diffs from replay commands are not separate defects; do not commit them unless a schema update is required.
 - Back up attachments as well as the database. Never substitute a fabricated attachment record for an existing file.
 - Read-only validators are preferred during diagnosis. Capture actual output before and after any write operation.
 

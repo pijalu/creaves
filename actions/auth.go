@@ -54,7 +54,7 @@ func AuthCreate(c buffalo.Context) error {
 	}
 
 	if err != nil {
-		if errors.Cause(err) == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			// couldn't find an user with the supplied login address.
 			return bad()
 		}

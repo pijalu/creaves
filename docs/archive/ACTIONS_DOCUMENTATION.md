@@ -431,11 +431,11 @@ All reference data resources follow standard Buffalo CRUD patterns:
 **Business Logic**:
 - Loads all animals with `outtake_id IS NULL`
 - Groups by type and zone
-- Identifies animals with clean cage in last 24h
+- Identifies animals cleaned earlier in the current local calendar day
 - Uses `EnrichAnimalsOptimized`
 
 **Key Functions**:
-- `listAnimalWithCleanCage(c)` - SQL query for recent clean cages
+- `listAnimalWithCleanCage(c)` - SQL query from local midnight through the current time; future-dated and previous-day clean cares do not count
 
 ---
 

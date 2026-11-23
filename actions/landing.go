@@ -16,40 +16,41 @@ type listAnimalWithCleanCageReply struct {
 }
 
 // SQL_ANIMAL_WITH_CLEAN_CAGE lists animals having a care flagged clean=1
-// dated within the rolling last 24 hours (BUG-2). It used to be
-// `c.date >= DATE_ADD(CURDATE(), INTERVAL 3 HOUR)`, which dropped clean
-// cares dated 00:00–03:00 of the current calendar day (and yesterday
-// evening cares after midnight) even though they belong to the current
-// care-day cycle — while the documented semantics (function comment,
-// ACTIONS_DOCUMENTATION.md) were "within the last 24h". The cutoff is
-// bound from Go instead of using DATE_SUB(NOW(), INTERVAL 24 HOUR) so the
-// exact same statement runs on MySQL (dev/prod) and on the SQLite test
-// harness, which has no MySQL date functions.
+// earlier in the current local calendar day. Both boundaries are bound from
+// Go so the same statement runs on MySQL and the SQLite test harness. The
+// upper bound excludes future-dated rows and the lower bound includes 00:00,
+// preserving legitimate night-shift cleaning without carrying yesterday's
+// status through midnight.
 const SQL_ANIMAL_WITH_CLEAN_CAGE = `
 	SELECT DISTINCT c.animal_id as 'ID'
 	FROM cares c
 	WHERE c.clean = 1
 		AND c.date >= ?
+		AND c.date <= ?
 `
 
-// List all animals id with a clean cage within the last 24h
+// List all animals with a clean care earlier in the current local day.
 func listAnimalWithCleanCage(c buffalo.Context) (map[int]bool, error) {
 	tx, ok := c.Value("tx").(*pop.Connection)
 	if !ok {
 		return nil, fmt.Errorf("no transaction found")
 	}
 
-	return animalIDsCleanCageSince(tx, time.Now().Add(-24*time.Hour))
+	return animalIDsCleanCageAt(tx, time.Now())
 }
 
-// animalIDsCleanCageSince runs the clean-cage lookup with a caller-supplied
-// cutoff (animals with a clean=1 care dated at or after `since`) so tests
-// can pin the window boundary deterministically.
-func animalIDsCleanCageSince(tx *pop.Connection, since time.Time) (map[int]bool, error) {
+// animalIDsCleanCageAt runs the clean-cage lookup at a caller-supplied time so
+// tests can pin midnight, night-shift, future-date, and DST boundaries.
+func animalIDsCleanCageAt(tx *pop.Connection, now time.Time) (map[int]bool, error) {
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	var a []listAnimalWithCleanCageReply
+	// Care dates are stored as wall-clock DATETIME values, including dates
+	// parsed from forms in UTC. Bind formatted wall-clock strings so the MySQL
+	// driver cannot shift a non-UTC boundary before comparing it with them.
+	const dbTimeFormat = "2006-01-02 15:04:05"
 	// RawQuery returns raw rows; Eager() would be ignored here and only
 	// misleads readers (it cannot preload anything onto a raw scan).
-	if err := tx.RawQuery(SQL_ANIMAL_WITH_CLEAN_CAGE, since).All(&a); err != nil {
+	if err := tx.RawQuery(SQL_ANIMAL_WITH_CLEAN_CAGE, dayStart.Format(dbTimeFormat), now.Format(dbTimeFormat)).All(&a); err != nil {
 		return nil, err
 	}
 

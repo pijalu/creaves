@@ -284,9 +284,14 @@ func postOuttakeFormAt(t *testing.T, client *http.Client, baseURL string, f outt
 	return postOuttakeAt(t, client, baseURL, f, date, "", extra)
 }
 
+// validOuttakeRulesDate stays after the fixture's 300-day-old intake and in the past.
+func validOuttakeRulesDate() string {
+	return time.Now().Add(-24 * time.Hour).Format(models.DateTimeFormat)
+}
+
 func postOuttake(t *testing.T, client *http.Client, baseURL string, f outtakeRulesFixture, location string) *http.Response {
 	t.Helper()
-	return postOuttakeAt(t, client, baseURL, f, "2026/01/15", location)
+	return postOuttakeAt(t, client, baseURL, f, validOuttakeRulesDate(), location)
 }
 
 func truncate(b []byte, n int) string {
@@ -307,7 +312,7 @@ func TestOuttakePreciseLocationRule(t *testing.T) {
 		f := createOuttakeRulesFixture(t, tx, "", models.OuttakeLocationModeFree)
 		client, baseURL := adminClientWithURL(t)
 
-		resp := postOuttakeFormAt(t, client, baseURL, f, "2026/01/15 12:00", url.Values{
+		resp := postOuttakeFormAt(t, client, baseURL, f, validOuttakeRulesDate(), url.Values{
 			"Location":        {"anywhere"},
 			"PreciseLocation": {"12 rue du Test, 5000 Namur"},
 		})
@@ -334,7 +339,7 @@ func TestOuttakePreciseLocationRule(t *testing.T) {
 		f := createOuttakeRulesFixture(t, tx, "", models.OuttakeLocationModeList)
 		client, baseURL := adminClientWithURL(t)
 
-		resp := postOuttakeFormAt(t, client, baseURL, f, "2026/01/15 12:00", url.Values{
+		resp := postOuttakeFormAt(t, client, baseURL, f, validOuttakeRulesDate(), url.Values{
 			"Location":        {opt.Name},
 			"PreciseLocation": {"12 rue du Test, 5000 Namur"},
 		})
@@ -546,7 +551,7 @@ func TestOuttakeStayDurationPersisted(t *testing.T) {
 	f := createOuttakeRulesFixture(t, tx, "", models.OuttakeLocationModeNone)
 	client, baseURL := adminClientWithURL(t)
 
-	resp := postOuttakeAt(t, client, baseURL, f, "2026/01/15 12:00", "")
+	resp := postOuttakeAt(t, client, baseURL, f, validOuttakeRulesDate(), "")
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	require.Equal(t, http.StatusSeeOther, resp.StatusCode, "body: %s", truncate(body, 800))

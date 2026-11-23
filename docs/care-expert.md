@@ -44,6 +44,8 @@ Action payloads are validated by kind. Instructions and relevant medication, die
 
 The day plan groups open work by the normative presentation contract: **Late, Now, Later, Done, and History** where applicable. A user can apply an eligible occurrence or defer it within the allowed behavior. Applications are persisted so reloads and repeated requests do not duplicate completed work.
 
+The legacy landing clean-cage marker counts `clean=1` care entries from local midnight through the current time. Previous-day and future-dated entries do not count, while valid night-shift cleaning remains visible.
+
 `needs_confirmation` is a manual review flag on a per-animal plan:
 
 - It is edited from the plan editor or feeding summary.
