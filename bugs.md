@@ -1,7 +1,7 @@
-# Type/Species Suggestions & Validation — Bug Follow-up
+# Creaves — Bug Review and Fix Plans
 
-Tracking document for the reception/new suggestion-cache bug and the type/species
-mismatch handling changes. All work is in the `creaves/` project.
+Tracking document for open bug reviews, implementation plans, test evidence, and
+closure. All work is in the `creaves/` project.
 
 **Guideline** (same as `/Users/muaddib/dev/creaves.project/bugs.md`):
 1. Create a detailed fix plan for each bug - the plan must contain test approach and validation steps - execute the plan and validate the fix when all elements are in place.
@@ -24,7 +24,13 @@ Fix any issues.
 
 At the end of the session - the bug list must be empty, all changes committed and resolved entries archived in `docs/archive/`. If new items are added, restart the process.
 
-
 ---
 
-_All tracked items resolved and archived to `docs/archive/2026-09-type-species-suggestions-validation.md`._
+## Open bugs
+
+None.
+
+## Resolved and archived
+
+- [2026-11 feeding migration, login errors, and midnight cleaning](docs/archive/2026-11-feeding-migration-auth-cleaning.md) — includes the completed plans, zero-discrepancy dump replay, authenticated E2E evidence, quality results, compatibility requirements, and residual repository-wide complexity findings.
+- [2026-09 type/species suggestions and validation](docs/archive/2026-09-type-species-suggestions-validation.md).

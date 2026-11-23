@@ -112,6 +112,7 @@ cd test && docker-compose up --build
 - Format: Buffalo Pop [Fizz](https://github.com/gobuffalo/fizz) (`.up.fizz`/`.down.fizz`)
 - Raw SQL files also accepted (e.g. `migrations/trigger-animal.sql`)
 - Schema dump: `migrations/schema.sql`
+- `migrations/schema.sql` is generated and may change as a side effect of migration commands; safely ignore its working-tree diffs during reviews and do not log them as separate issues.
 
 ## Key Directories
 | Directory | Purpose |
