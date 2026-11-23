@@ -1,3 +1,2 @@
--- No down: restored rows cannot be distinguished from feeding windows already
--- using the year-2000 sentinel, and reintroducing NULL would hide them again.
+-- Intentionally no-op: the up migration does not change schema or data.
 SELECT 1;

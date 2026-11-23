@@ -1,4 +1,3 @@
--- No down: the zero-time datetimes ('0001-01-01 HH:MM') destroyed by the up
--- migration cannot be told apart from legitimately NULL windows afterwards,
--- and re-creating them would resurrect the outtake crash the cleanup fixes.
+-- No down: invalid legacy dates must not be recreated. The original date
+-- components carried no care information; the configured times remain intact.
 SELECT 1;
