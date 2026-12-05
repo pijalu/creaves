@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"creaves/models"
+
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/gobuffalo/pop/v6"
 )
@@ -273,5 +275,123 @@ func TestMigrationsReplayOnEmptyDatabase(t *testing.T) {
 	var orphanDécédé int
 	if err := c.Store.Get(&orphanDécédé, "SELECT COUNT(*) FROM outtaketypes WHERE name = 'Décédé' AND (code IS NULL OR code = '')"); err != nil || orphanDécédé != 0 {
 		t.Fatalf("uncoded 'Décédé' orphans = %d, want 0 (err=%v)", orphanDécédé, err)
+	}
+}
+
+// TestSpeciesReferenceMigrationWithDriftedAnimaltype covers a production-shaped
+// database: species rows exist before the species-reference migration, while a
+// semantically matching animal type uses a locally generated ID.
+func TestSpeciesReferenceMigrationWithDriftedAnimaltype(t *testing.T) {
+	if testing.Short() {
+		t.Skip("short mode: skipping migration replay")
+	}
+	const dbName = "creaves_species_drift_replay"
+	admin, err := sql.Open("mysql", replayEnvOr("MIGRATION_REPLAY_ADMIN_DSN",
+		"creaves:creaves@tcp(127.0.0.1:3306)/?parseTime=true&multiStatements=true"))
+	if err != nil {
+		t.Fatalf("connect admin: %v", err)
+	}
+	defer admin.Close()
+	if _, err := admin.Exec("DROP DATABASE IF EXISTS " + dbName); err != nil {
+		t.Fatalf("drop scratch db: %v", err)
+	}
+	if _, err := admin.Exec("CREATE DATABASE " + dbName + " CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"); err != nil {
+		t.Fatalf("create scratch db: %v", err)
+	}
+	defer func() {
+		_, _ = admin.Exec("DROP DATABASE IF EXISTS " + dbName)
+	}()
+
+	c, err := pop.NewConnection(&pop.ConnectionDetails{
+		Dialect: "mysql",
+		URL: replayEnvOr("SPECIES_MIGRATION_REPLAY_URL",
+			"mysql://creaves:creaves@(127.0.0.1:3306)/"+dbName+"?parseTime=true&multiStatements=true&readTimeout=30s"),
+	})
+	if err != nil {
+		t.Fatalf("connection details: %v", err)
+	}
+	if err := c.Open(); err != nil {
+		t.Fatalf("open scratch db: %v", err)
+	}
+	defer c.Close()
+
+	fm, err := pop.NewFileMigrator("../migrations", c)
+	if err != nil {
+		t.Fatalf("file migrator: %v", err)
+	}
+	fm.SchemaPath = ""
+	beforeTarget := 0
+	for i, migration := range fm.UpMigrations.Migrations {
+		if migration.Version == "20261007130000" {
+			beforeTarget = i
+			break
+		}
+	}
+	if beforeTarget == 0 {
+		t.Fatal("species reference migration not found")
+	}
+	if _, err := fm.UpTo(beforeTarget); err != nil {
+		t.Fatalf("migrate before species reference update: %v", err)
+	}
+
+	const localBatTypeID = "2c8244f2-65b4-4cba-b7eb-ea65a210984a"
+	const localHedgehogTypeID = "ffbcf1ba-b993-4288-87a9-1c884d019056"
+	mustExec(t, c, "legacy animal types", `INSERT INTO animaltypes
+		(id, name, description, def, created_at, updated_at, has_ring, default_species) VALUES
+		('`+localBatTypeID+`', 'Chauves-souris', '', 0, NOW(), NOW(), 0, ''),
+		('`+localHedgehogTypeID+`', 'Hérissons et mammifères Insectivore', '', 0, NOW(), NOW(), 0, '')`)
+	mustExec(t, c, "legacy bat species", `INSERT INTO species
+		(ID, species, class, family, creaves_species, subside_group, created_at, updated_at, `+"`order`"+`, game, agw_group, native_status, huntable, animaltype_id)
+		VALUES ('SP64', 'Barbastella barbastellus', 'Mammalia', 'Vespertilionidae', 'Barbastelle', 'SG3', NOW(), NOW(), 'Chiroptera', 0, 'Chauve-souris', 'NS1', 0, NULL)`)
+	mustExec(t, c, "linked hedgehog species", `INSERT INTO species
+		(ID, species, class, family, creaves_species, subside_group, created_at, updated_at, `+"`order`"+`, game, agw_group, native_status, huntable, animaltype_id)
+		VALUES ('SP143', 'Erinaceus europaeus', 'Mammalia', 'Erinaceidae', 'Hérisson', 'SG3', NOW(), NOW(), 'Eulipotyphla', 0, 'Hérisson', 'NS1', 0, '`+localHedgehogTypeID+`')`)
+
+	if err := fm.Up(); err != nil {
+		t.Fatalf("migrate with drifted animal-type IDs: %v", err)
+	}
+	previousDB := models.DB
+	models.DB = c
+	defer func() { models.DB = previousDB }()
+	if err := seedStartup(nil); err != nil {
+		t.Fatalf("startup seed after species reference migration: %v", err)
+	}
+
+	var speciesCount, nullLinks int
+	if err := c.Store.Get(&speciesCount, "SELECT COUNT(*) FROM species"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Store.Get(&nullLinks, "SELECT COUNT(*) FROM species WHERE animaltype_id IS NULL"); err != nil {
+		t.Fatal(err)
+	}
+	if speciesCount != 497 || nullLinks != 0 {
+		t.Fatalf("after seed: species=%d null animal-type links=%d; want 497 and 0", speciesCount, nullLinks)
+	}
+	var linkedID string
+	if err := c.Store.Get(&linkedID, "SELECT animaltype_id FROM species WHERE ID = 'SP64'"); err != nil {
+		t.Fatal(err)
+	}
+	if linkedID != localBatTypeID {
+		t.Fatalf("SP64 animal-type ID = %s, want existing local ID %s", linkedID, localBatTypeID)
+	}
+	if err := c.Store.Get(&linkedID, "SELECT animaltype_id FROM species WHERE ID = 'SP143'"); err != nil {
+		t.Fatal(err)
+	}
+	if linkedID != localHedgehogTypeID {
+		t.Fatalf("SP143 existing animal-type ID changed to %s, want preserved ID %s", linkedID, localHedgehogTypeID)
+	}
+	var batTypes int
+	if err := c.Store.Get(&batTypes, "SELECT COUNT(*) FROM animaltypes WHERE LOWER(name) = 'chauves-souris'"); err != nil {
+		t.Fatal(err)
+	}
+	if batTypes != 1 {
+		t.Fatalf("bat animal-type rows = %d, want 1", batTypes)
+	}
+
+	if err := seedStartup(nil); err != nil {
+		t.Fatalf("second startup seed: %v", err)
+	}
+	if err := c.Store.Get(&nullLinks, "SELECT COUNT(*) FROM species WHERE animaltype_id IS NULL"); err != nil || nullLinks != 0 {
+		t.Fatalf("second seed null animal-type links = %d, want 0 (err=%v)", nullLinks, err)
 	}
 }

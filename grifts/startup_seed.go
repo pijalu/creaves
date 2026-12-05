@@ -205,6 +205,14 @@ func seedStartup(c *grift.Context) error {
 			}
 		}
 
+		// Preserve every existing non-NULL species link. Fill unresolved links
+		// from the authoritative dump after all parent IDs have been resolved;
+		// the SQL migration must leave these NULL on databases whose reference
+		// IDs differ from the dump.
+		if err := reconcileSpeciesAnimaltypeLinks(tx, stmts["species"], mapping["animaltypes"]); err != nil {
+			return err
+		}
+
 		// Backfill fr translations from the base rows (existing + newly
 		// inserted). Idempotent per (table, record, field).
 		for _, table := range startupTables {
@@ -224,6 +232,49 @@ func seedStartup(c *grift.Context) error {
 		}
 		return nil
 	})
+}
+
+// reconcileSpeciesAnimaltypeLinks fills empty species links from the dump
+// after animal-type synchronization. Existing assignments are preserved; the
+// parent mapping retains locally generated IDs matched by name or alias.
+func reconcileSpeciesAnimaltypeLinks(tx *pop.Connection, statements []string, animaltypeMapping map[string]string) error {
+	var rows []trRow
+	if err := tx.Store.Select(&rows, "SELECT `ID` AS `id`, `animaltype_id` AS `value` FROM `species`"); err != nil {
+		return errors.WithStack(err)
+	}
+	existing := make(map[string]nulls.String, len(rows))
+	for _, row := range rows {
+		existing[row.ID] = row.Value
+	}
+
+	updated := 0
+	for _, stmt := range statements {
+		parsed, err := utils.ParseInsertRows(stmt, startupTableColumns["species"])
+		if err != nil {
+			return errors.WithStack(err)
+		}
+		for _, row := range parsed {
+			speciesID := rowID(row)
+			dumpParentID := row["animaltype_id"]
+			targetParentID, ok := animaltypeMapping[dumpParentID]
+			if !ok || targetParentID == "" {
+				return fmt.Errorf("species %s: no synchronized animal type for dump ID %s", speciesID, dumpParentID)
+			}
+			current, ok := existing[speciesID]
+			if !ok {
+				return fmt.Errorf("species %s: row missing after startup synchronization", speciesID)
+			}
+			if current.Valid {
+				continue
+			}
+			if err := tx.RawQuery("UPDATE `species` SET `animaltype_id` = ? WHERE `ID` = ?", targetParentID, speciesID).Exec(); err != nil {
+				return errors.WithStack(errors.Wrapf(err, "reconciling species %s animal-type link", speciesID))
+			}
+			updated++
+		}
+	}
+	fmt.Printf("species animal-type links: %d updated\n", updated)
+	return nil
 }
 
 // syncStartupTable aligns one startup table with the embedded dump without
